@@ -2,6 +2,30 @@
 
 All notable changes to this project are documented in this file.
 
+## 1.0.11 — 2026-12-14
+
+### Changed
+
+- `#query_trade_info`, `#credit_card_deauthorize*` and `#credit_card_collect_refund*` now raise
+  `Spgateway::UnexpectedResponse` when the body is not an API response (no `Status` after
+  parsing), instead of returning a Hash without `Status` or raising `ArgumentError`.
+  `#http_status` and `#body` (valid UTF-8) carry what came back; the message stays the same
+  for every such page so error trackers group them. Example: NewebPay's Akamai edge answering
+  403 "Access Denied" HTML, or a Big5 page.
+- Invalid UTF-8 bytes in an API response, raw or percent-encoded, are scrubbed, so the result
+  can be stored as JSON (`jsonb`). Before, they raised `ArgumentError` inside the parser.
+- A value containing `=` is kept whole (`split('=', 2)`); before, the pair raised
+  `ArgumentError` in `Hash[]`.
+
+### Upgrade
+
+- Callers that checked for a missing `Status` must rescue `Spgateway::UnexpectedResponse`.
+  Whether the gateway carried out the request is unknown in that case.
+
+### Tests
+
+- `ruby -Ilib -Itest test/client_test.rb` (minitest, no network).
+
 ## 1.0.10 — 2026-07-31
 
 ### Fixed

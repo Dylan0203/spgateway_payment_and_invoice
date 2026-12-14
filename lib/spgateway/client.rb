@@ -68,7 +68,7 @@ module Spgateway
       }.merge!(params)
 
       res = request :query_trade_info, post_params
-      Hash[res.body.split('&').map! { |i| URI::DEFAULT_PARSER.unescape(i).split('=') }]
+      parse_api_response res
     end
 
     def credit_card_deauthorize(params = {})
@@ -88,11 +88,7 @@ module Spgateway
       post_params.delete_if { |_, value| value.nil? }
 
       res = request :credit_card_deauthorize, post_params
-      Hash[
-        res.body.split('&').map! do |info|
-          URI::DEFAULT_PARSER.unescape(info.force_encoding('ASCII-8BIT').force_encoding('UTF-8')).split('=')
-        end
-      ]
+      parse_api_response res
     end
 
     def credit_card_deauthorize_by_merchant_order_no(params = {})
@@ -130,11 +126,7 @@ module Spgateway
       }.merge!(params)
 
       res = request :credit_card_collect_refund, post_params
-      Hash[
-        res.body.split('&').map! do |info|
-          URI::DEFAULT_PARSER.unescape(info.force_encoding('ASCII-8BIT').force_encoding('UTF-8')).split('=')
-        end
-      ]
+      parse_api_response res
     end
 
     def credit_card_collect_refund_by_merchant_order_no(params = {})
@@ -177,6 +169,21 @@ module Spgateway
     end
 
     private
+
+    # RespondType 'String' answers are query strings that always carry Status. Anything else
+    # (an HTML error page, a body in another encoding) raises instead of parsing into a Hash
+    # without Status. Invalid UTF-8 bytes, raw or percent-encoded, are scrubbed so the result
+    # can be stored as JSON.
+    def parse_api_response(res)
+      body = res.body.to_s.dup.force_encoding('UTF-8').scrub
+      result = body.split('&').to_h do |pair|
+        key, value = URI::DEFAULT_PARSER.unescape(pair).scrub.split('=', 2)
+        [key, value]
+      end
+      raise UnexpectedResponse.new(res.code, body) unless result.key?('Status')
+
+      result
+    end
 
     def request(type, params = {})
       case type
