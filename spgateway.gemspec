@@ -19,9 +19,11 @@ Gem::Specification.new do |spec|
   spec.bindir        = 'bin'
   spec.executables   = spec.files.grep(%r{^bin/}) { |f| File.basename(f) }
   spec.require_paths = ['lib']
+  spec.required_ruby_version = '>= 2.6' # Enumerable#to_h with a block
 
   spec.add_development_dependency 'bundler', '>= 2.2.33'
   spec.add_development_dependency 'json'
+  spec.add_development_dependency 'minitest', '~> 5.0' # minitest/mock is a separate gem from 6.0
   spec.add_development_dependency 'pry-byebug'
   spec.add_development_dependency 'rake', '~> 12.3.1'
 end

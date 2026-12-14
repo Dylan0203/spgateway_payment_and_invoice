@@ -6,25 +6,32 @@ All notable changes to this project are documented in this file.
 
 ### Changed
 
-- `#query_trade_info`, `#credit_card_deauthorize*` and `#credit_card_collect_refund*` now raise
-  `Spgateway::UnexpectedResponse` when the body is not an API response (no `Status` after
-  parsing), instead of returning a Hash without `Status` or raising `ArgumentError`.
-  `#http_status` and `#body` (valid UTF-8) carry what came back; the message stays the same
-  for every such page so error trackers group them. Example: NewebPay's Akamai edge answering
-  403 "Access Denied" HTML, or a Big5 page.
-- Invalid UTF-8 bytes in an API response, raw or percent-encoded, are scrubbed, so the result
-  can be stored as JSON (`jsonb`). Before, they raised `ArgumentError` inside the parser.
-- A value containing `=` is kept whole (`split('=', 2)`); before, the pair raised
-  `ArgumentError` in `Hash[]`.
+- `#query_trade_info`, `#credit_card_deauthorize*` and `#credit_card_collect_refund*` share one
+  parser. A body that is not an API response (its `Status` missing or not an API code) raises
+  `Spgateway::UnexpectedResponse` instead of returning a Hash without `Status` or raising
+  `ArgumentError`. `#http_status` (the String from Net::HTTP, e.g. `'403'`) and `#body`
+  (valid UTF-8) carry what came back; the message depends only on the HTTP status, so error
+  trackers group the pages. Example: NewebPay's Akamai edge answering 403 "Access Denied"
+  HTML, or a Big5 page. Whether the gateway carried out the request is unknown in that case.
+- Cancel / Close answer in JSON when NewebPay cannot read `PostData_` (unknown store, wrong
+  key), because it cannot see `RespondType`. That JSON is parsed as the API failure it is,
+  with `Result` flattened into the top-level keys.
+- Invalid UTF-8 bytes, raw or percent-encoded, are replaced (lossy `scrub`) so the result can
+  be stored as JSON (`jsonb`). Before, `#credit_card_deauthorize*` and
+  `#credit_card_collect_refund*` raised `ArgumentError`, and `#query_trade_info` returned
+  invalid binary strings that failed later in `to_json`.
+- `#query_trade_info` returns UTF-8 strings instead of ASCII-8BIT.
+- A value containing `=` is kept whole; before, the pair raised `ArgumentError`. An empty value
+  is still `nil`.
+- `required_ruby_version` is `>= 2.6`.
 
 ### Upgrade
 
 - Callers that checked for a missing `Status` must rescue `Spgateway::UnexpectedResponse`.
-  Whether the gateway carried out the request is unknown in that case.
 
 ### Tests
 
-- `ruby -Ilib -Itest test/client_test.rb` (minitest, no network).
+- `ruby -Ilib -Itest test/client_test.rb` (minitest 5, no network).
 
 ## 1.0.10 — 2026-07-31
 

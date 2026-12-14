@@ -9,7 +9,7 @@ Legacy gem. Still used by production Rails apps. Keep changes minimal.
 
 ## Checks
 
-- There are no tests. Verify a change loads with `bundle exec ruby -Ilib -e 'require "spgateway"'`.
+- `ruby -Ilib -Itest test/client_test.rb` (minitest, no network) covers how `Spgateway::Client` parses responses. Also verify a change loads with `bundle exec ruby -Ilib -e 'require "spgateway"'`.
 
 ## Consumers
 

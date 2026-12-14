@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'minitest/autorun'
+require 'minitest/mock'
 require 'spgateway'
 
 # Responses are stubbed at Net::HTTP.post_form; the bodies mirror what NewebPay and the Akamai edge
@@ -70,11 +71,70 @@ class ClientTest < Minitest::Test
       end
     end
 
+    define_method("test_#{name}_returns_a_json_api_error_as_a_failure") do
+      # Cancel / Close answer in JSON when NewebPay cannot read PostData_ (unknown store, wrong key),
+      # because it cannot see RespondType: a definite failure, not an unknown result.
+      body = '{"Status":"TRA10001","Message":"商店資料取得失敗","Result":{"CheckCode":"82D4"}}'.b
+      result = respond_with('200', body) { call.(client) }
+
+      assert_equal 'TRA10001', result['Status']
+      assert_equal '商店資料取得失敗', result['Message']
+      assert_equal '82D4', result['CheckCode']
+    end
+
+    define_method("test_#{name}_keeps_a_value_containing_equals_signs_whole") do
+      result = respond_with('200', 'Status=SUCCESS&Message=a=b&CheckCode=AB%3D%3D'.b) { call.(client) }
+
+      assert_equal 'a=b', result['Message']
+      assert_equal 'AB==', result['CheckCode']
+    end
+
+    define_method("test_#{name}_keeps_an_empty_value_as_nil_like_1_0_10") do
+      result = respond_with('200', 'Status=SUCCESS&Message=&ECI=&Amt=100'.b) { call.(client) }
+
+      assert_nil result['Message']
+      assert_nil result['ECI']
+      assert_equal '100', result['Amt']
+    end
+
+    define_method("test_#{name}_parses_a_raw_utf8_success_with_many_fields") do
+      body = "Status=SUCCESS&Message=授權成功&MerchantID=MS1&Amt=100&TradeNo=19071913412243081&MerchantOrderNo=A_1".b
+      result = respond_with('200', body) { call.(client) }
+
+      assert_equal 'SUCCESS', result['Status']
+      assert_equal '授權成功', result['Message']
+      assert_equal Encoding::UTF_8, result['Message'].encoding
+      assert_equal 'A_1', result['MerchantOrderNo']
+    end
+
+    define_method("test_#{name}_keeps_an_api_response_with_raw_bytes_that_are_not_utf8") do
+      result = respond_with('200', "Status=TRA10021&Message=\xA8t\xB2\xCE".b) { call.(client) }
+
+      assert_equal 'TRA10021', result['Status']
+      assert result['Message'].valid_encoding?
+    end
+
+    define_method("test_#{name}_raises_unexpected_response_on_an_empty_body") do
+      assert_raises(Spgateway::UnexpectedResponse) { respond_with('502', ''.b) { call.(client) } }
+      assert_raises(Spgateway::UnexpectedResponse) { respond_with('502', nil) { call.(client) } }
+    end
+
+    define_method("test_#{name}_raises_unexpected_response_on_a_page_that_happens_to_carry_status") do
+      page = "<a href='/x?a=1&Status=2'>link</a>".b
+      assert_raises(Spgateway::UnexpectedResponse) { respond_with('200', page) { call.(client) } }
+    end
+
     define_method("test_#{name}_keeps_an_api_response_whose_message_is_not_utf8") do
       result = respond_with('200', 'Status=TRA10021&Message=%A8t%B2%CE'.b) { call.(client) }
 
       assert_equal 'TRA10021', result['Status']
       assert result['Message'].valid_encoding?
     end
+  end
+
+  def test_unexpected_response_can_be_raised_like_any_error
+    error = assert_raises(Spgateway::UnexpectedResponse) { raise Spgateway::UnexpectedResponse }
+
+    assert_nil error.http_status
   end
 end

@@ -14,7 +14,8 @@ module Spgateway
   class UnexpectedResponse < SpgatewayError
     attr_reader :http_status, :body
 
-    def initialize(http_status, body)
+    # http_status is the String Net::HTTP gives (e.g. '403').
+    def initialize(http_status = nil, body = nil)
       @http_status = http_status
       @body = body
       super("response is not in API format (HTTP #{http_status})")

@@ -1,6 +1,7 @@
 # frozen_string_literal: true
 
 require 'net/http'
+require 'json'
 require 'cgi'
 require 'digest'
 require 'spgateway/errors'
@@ -170,19 +171,39 @@ module Spgateway
 
     private
 
-    # RespondType 'String' answers are query strings that always carry Status. Anything else
-    # (an HTML error page, a body in another encoding) raises instead of parsing into a Hash
-    # without Status. Invalid UTF-8 bytes, raw or percent-encoded, are scrubbed so the result
-    # can be stored as JSON.
+    API_STATUS = /\A[A-Z0-9_]+\z/.freeze
+
+    # RespondType 'String' answers are query strings that carry Status; when NewebPay cannot read
+    # PostData_ it cannot see RespondType and answers an error in JSON instead. Anything else (an
+    # HTML error page, a body in another encoding) raises instead of parsing into a Hash without
+    # Status. Invalid UTF-8 bytes, raw or percent-encoded, are scrubbed (lossy) so the result can
+    # be stored as JSON.
     def parse_api_response(res)
       body = res.body.to_s.dup.force_encoding('UTF-8').scrub
-      result = body.split('&').to_h do |pair|
-        key, value = URI::DEFAULT_PARSER.unescape(pair).scrub.split('=', 2)
-        [key, value]
-      end
-      raise UnexpectedResponse.new(res.code, body) unless result.key?('Status')
+      result = body.start_with?('{') ? parse_json_response(body) : parse_query_string_response(body)
+      raise UnexpectedResponse.new(res.code, body) unless result['Status'].to_s.match?(API_STATUS)
 
       result
+    end
+
+    # An empty value stays nil, as it was before 1.0.11.
+    def parse_query_string_response(body)
+      body.split('&').reject(&:empty?).to_h do |pair|
+        key, value = URI::DEFAULT_PARSER.unescape(pair).scrub.split('=', 2)
+        [key, value.nil? || value.empty? ? nil : value]
+      end
+    end
+
+    # Result is flattened so the keys match the String format.
+    def parse_json_response(body)
+      json = JSON.parse(body)
+      return {} unless json.is_a?(Hash)
+
+      result = json.reject { |key, _| key == 'Result' }
+      result.merge!(json['Result']) if json['Result'].is_a?(Hash)
+      result
+    rescue JSON::ParserError
+      {}
     end
 
     def request(type, params = {})
